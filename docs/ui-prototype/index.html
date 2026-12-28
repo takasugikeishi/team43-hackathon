@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<!--
+  めっちゃ大吉 画面・演出の試作（12/28 時点）
+  このファイルをブラウザで開くだけで動く。インストールもビルドも要らない。
+  星座の位置は仮。写真から探す処理ができたら、下の findShapes の中身を差し替える（受け渡しの形は、画面の「画像処理の組から受け取りたい形」を参照）。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>めっちゃ大吉 演出試作</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yuji+Boku&display=swap">
+<style>
+:root{color-scheme:light;--shu:#c9281c;--ai:#1d2750;--yuki:#fdf9f1;--sumi:#231c1a;--kin:#f3b64a;--fude:"Yuji Boku","Hiragino Mincho ProN","Yu Mincho",serif}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--shu);color:var(--yuki);font:16px/1.7 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif;overflow-x:clip}
+main{display:grid;grid-template-columns:minmax(0,1fr)}
+button,label.b{font:inherit;font-weight:700;min-height:48px;padding:10px 18px;border:2px solid currentColor;border-radius:999px;background:none;color:inherit;cursor:pointer;display:grid;place-items:center;text-align:center;line-height:1.35}
+label.b:focus-within,button:focus-visible{outline:3px solid #ffd45e;outline-offset:3px}
+label.b{position:relative;overflow:hidden}
+input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:0;cursor:pointer}
+
+/* アプリの画面 */
+.app{container-type:inline-size;width:100%;max-width:440px;margin-inline:auto;background:var(--shu);color:var(--sumi);overflow:hidden}
+.view{position:relative;display:flex;flex-direction:column;min-height:600px;min-height:min(720px,100svh)}
+#start{background:var(--shu);color:var(--yuki)}
+#start h1{font:400 14.5cqw/1.15 var(--fude);margin:44px 0 0;text-align:center}
+#start p{margin:10px 20px 0;text-align:center}
+#start svg{display:block;width:100%;margin:auto 0 -1px}
+.pick{background:var(--ai);padding:4px 20px 28px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pick .b,.pick button{padding-inline:10px}
+.pick .main{grid-column:1/-1;background:var(--yuki);color:var(--shu);border-color:var(--yuki);font-size:20px;min-height:64px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 16px;background:var(--shu);color:var(--yuki)}
+.bar b{font:400 22px/1.2 var(--fude)}
+.bar button{min-height:44px;padding:6px 14px;font-size:14px}
+.pic{position:relative;container-type:size;aspect-ratio:1;max-height:56svh;overflow:hidden;background:var(--ai);transition:aspect-ratio .4s}
+.pic canvas,.pic svg{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover}
+#status{position:absolute;left:12px;bottom:12px;margin:0;padding:6px 14px;background:var(--ai);color:var(--yuki);border-radius:999px;font-weight:700}
+#status.koko{left:50%;bottom:auto;top:84%;transform:translateX(-50%);padding:2px 12px;font-size:14px}
+#result{flex:1;background:var(--yuki);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px 16px 22px;text-align:center}
+#dai{display:flex;justify-content:center;min-height:calc(31cqw + 20px)}
+#dai figure{margin:0;width:22cqw;animation:don .22s cubic-bezier(.2,1.4,.5,1) both}
+#dai span{display:block;font:400 21cqw/1.46 var(--fude);color:var(--shu)}
+#dai figcaption{font-size:14px;line-height:1.4}
+#msg{margin:0;font-weight:700;min-height:1.7em;white-space:pre-line}
+#again{color:var(--shu)}
+
+/* 写真：昼 → 夜（kure）→ 初日の出（ake） */
+#yoru{opacity:0}
+.kure #yoru{opacity:1;transition:opacity .9s}
+#hare,#fuda span{--yoko:calc(50cqw + var(--x,0) * 1cqw);--tate:calc(50cqh + var(--y,0) * 1cqw)} /* 写真の真ん中から数えた位置。縦が短い画面で写真の上下が切れてもずれない */
+#hare{clip-path:circle(0 at var(--yoko) var(--tate))}
+.ake #hare{clip-path:circle(150% at var(--yoko) var(--tate));transition:clip-path .8s cubic-bezier(.3,0,.2,1)}
+.hoshi{fill:#fff;animation:deru .5s both}
+.ake .hoshi{opacity:0}
+.ake .line,.ake .kira{opacity:0;transition:opacity .7s}
+.line{fill:none;stroke:#ffe9a8;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:1.01 2;animation:nazoru .75s ease-out both}
+.kira{fill:#fff;animation:deru .15s both}
+.e{opacity:.34;stroke:#fff;stroke-width:0;animation:deru .4s .5s both}
+.ake .e{opacity:1;transition:opacity .5s}
+.ake .e path:first-child{stroke-width:4;stroke-linejoin:round;paint-order:stroke}
+.ake .e.fuji{opacity:0}
+#fuda span{position:absolute;left:clamp(14cqw,var(--yoko),86cqw);top:clamp(5cqw,var(--tate),calc(100cqh - 5cqw));transform:translate(-50%,-50%);padding:0 2.4cqw;border:1.5px solid var(--yuki);background:var(--shu);color:var(--yuki);font:400 5cqw/1.5 var(--fude);white-space:nowrap;animation:deru .3s .6s both}
+#kin{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#kin i{position:absolute;top:-4cqw;width:2.4cqw;height:2.4cqw;background:#ffe08a;animation:mau 2s linear both}
+
+/* 無地：引いてから、「大」が画面いっぱいに迫る */
+#zoom{transform-origin:200px 236px;transform:translate(0,-86px) scale(15)} /* 写真が画面いっぱいに見える位置から始める */
+#zoom.out{transform:none;transition:transform 2s cubic-bezier(.3,0,.15,1)}
+.late{opacity:0}.out .late{opacity:1;transition:opacity .4s 1.7s}
+.mugen .pic{display:none}
+.mugen #result{background:var(--shu);color:var(--yuki);justify-content:flex-start;padding:2cqw 4cqw 22px}
+.mugen #dai{display:block;width:92cqw;min-height:132cqw}
+.mugen #dai p{display:flex;margin:0;font:400 calc(92cqw / var(--n))/1 var(--fude)}
+.mugen #dai i{width:1em;font-style:normal;animation:don .18s ease-out both}
+.mugen #dai i::before{content:"大"}
+.mugen #dai b{display:grid;place-items:center;width:66cqw;height:66cqw;margin:2cqw auto 0;border-radius:50%;background:var(--kin);color:var(--shu);font:400 52cqw/1 var(--fude);animation:hinode .85s cubic-bezier(.2,.7,.3,1) both}
+.mugen #dai .kichi::before{content:"吉";margin-top:-.1em;animation:don .25s cubic-bezier(.2,1.4,.5,1) both}
+.mugen #msg{min-height:3.4em}
+.mugen #again{color:inherit}
+
+.shake{animation:shake .16s linear}
+@keyframes don{from{transform:scale(2.4);opacity:0}}
+@keyframes shake{25%{transform:translate(4px,-3px)}75%{transform:translate(-4px,3px)}}
+@keyframes nazoru{from{stroke-dashoffset:1.01}to{stroke-dashoffset:0}}
+@keyframes deru{from{opacity:0}}
+@keyframes hinode{from{transform:translateY(110%)}}
+@keyframes mau{85%{opacity:1}to{opacity:0;transform:translate(8cqw,calc(var(--h) + 8cqw)) rotate3d(1,.6,.3,900deg)}}
+
+/* 試し用の欄 */
+.note{background:#121a3a;padding:28px 20px 40px}
+.note>*{max-width:560px;margin-inline:auto}
+.note h2{font-size:20px;line-height:1.4;margin:0 auto 6px}
+.note p{margin:0 auto 14px}
+.sw{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:32px}
+.sw button{min-height:44px;padding:6px 16px}
+.sw button[aria-pressed=true]{background:var(--yuki);color:#121a3a;border-color:var(--yuki)}
+pre{margin:0 auto 14px;padding:16px;background:var(--ai);border-radius:10px;overflow-x:auto;font:14px/1.7 Consolas,Menlo,monospace}
+@media(min-width:900px){
+  main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:100vh}
+  .app{margin:32px 48px 32px auto;border-radius:28px;align-self:center}
+  .note{display:flex;flex-direction:column;justify-content:center;padding:48px}
+  .note>*{margin-inline:0;width:100%}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <div class="app">
+    <section class="view" id="start">
+      <h1>めっちゃ大吉</h1>
+      <p>何を撮っても、富士山座が見つかる占い</p>
+      <svg viewBox="0 0 400 300" aria-hidden="true">
+        <circle cx="286" cy="92" r="58" fill="#f3b64a"/>
+        <path d="M0 176h120q16 0 16 11t-16 11H0zM400 148H300q-16 0-16 11t16 11h100z" fill="#e0604a"/>
+        <path d="M-60 300C30 286 96 214 148 96l14-9 13 11 13-13 14 11 15-6C268 212 340 286 460 300z" fill="#1d2750"/>
+        <path d="M148 96l14-9 13 11 13-13 14 11 15-6c12 27 24 51 36 72l-19-13-15 27-17-31-20 40-18-39-18 29-14-26-21 13c13-21 25-44 37-68z" fill="#fdf9f1"/>
+      </svg>
+      <div class="pick">
+        <label class="b main">写真を撮る<input type="file" id="cam" accept="image/*" capture="environment"></label>
+        <label class="b">アルバムから<input type="file" id="album" accept="image/*"></label>
+        <button id="sample">見本で試す</button>
+      </div>
+    </section>
+
+    <section class="view" id="play" hidden>
+      <div class="bar"><b>めっちゃ大吉</b><button id="mute" aria-pressed="false">音を消す</button></div>
+      <div class="pic" id="pic">
+        <canvas id="photo" width="640" height="640" role="img" aria-label="占う写真"></canvas>
+        <canvas id="yoru" width="640" height="640" aria-hidden="true"></canvas>
+        <canvas id="hare" width="640" height="640" aria-hidden="true"></canvas>
+        <svg id="lines" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+        <div id="fuda"></div>
+        <p id="status"></p>
+      </div>
+      <div id="result" aria-live="polite">
+        <div id="dai"></div>
+        <p id="msg"></p>
+        <button id="again" hidden>もう一回占う</button>
+      </div>
+      <div id="kin" aria-hidden="true"></div>
+    </section>
+  </div>
+
+  <aside class="note">
+    <h2>仮の結果を選ぶ</h2>
+    <p>星座を探す計算はまだ入っていません。ここで選んだ星座が、どの写真でもだいたい同じ位置に出ます。無地の壁を撮ると、無地の終わり方に進みます。</p>
+    <div class="sw" id="sw"></div>
+    <h2>画像処理の組から受け取りたい形（案）</h2>
+    <p>写真から見つけた星座の一覧です。この形で返ってくれば、画面側は <code>findShapes</code> の中身を差し替えるだけでつながります。</p>
+    <pre>[
+  { name: "富士",
+    x: 0.45, y: 0.32,  // 中心
+    w: 0.62,           // 幅
+    angle: -4 },       // 傾き（度）
+  { name: "鷹", x: … }
+]</pre>
+    <p>x・y・w は、写真の左上を0、右下を1とした割合です。星座の星は、近くに写真の明るい点があれば、画面側でそこへ寄せます。</p>
+    <p>富士山座が見つからない、計算に失敗した、8秒たっても返らない。このどれでも無地の終わり方に進むので、必ず大吉になります。</p>
+  </aside>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const N = 640;                              // 写真の1辺（点の数）
+const foto = $("photo").getContext("2d", { willReadFrequently: true }); // 写真を置く面。すぐ読み返せる設定にしておく
+
+// ───── 1. 星座の下絵（box：幅と高さ、hoshi：星、sen：星をつなぐ順、e：星座の絵） ─────
+const KATACHI = {
+  "富士": { za:"富士山座", box:[100,60],
+    hoshi:[[0,52],[15,46],[27,35],[41,14],[50,17],[59,14],[73,35],[85,46],[100,52],[40,28],[50,38],[60,28]],
+    sen:[[0,1,2,3,4,5,6,7,8],[2,9,10,11,6]],
+    e:[["#3a55a8","M0 52C18 49 30 34 41 14L45 12 48 15 51 11 55 14 59 13C70 34 82 49 100 52"],["#fff","M34 26 41 14 45 12 48 15 51 11 55 14 59 13 66 25 61 32 57 26 53 35 49 27 44 34 40 27z"]] },
+  "鷹": { za:"鷹座", box:[100,60],
+    hoshi:[[2,14],[21,9],[40,20],[50,10],[60,20],[79,9],[98,14],[58,36],[62,52],[38,52],[42,36]],
+    sen:[[0,1,2,3,4,5,6,7,8,9,10,0]],
+    e:[["#7a4a21","M50 10 54 16 60 20C72 8 86 6 98 14L92 18 95 22 87 23 88 28 79 27C72 30 64 32 58 36L62 52 50 47 38 52 42 36C36 32 28 30 21 27L12 28 13 23 5 22 8 18 2 14C14 6 28 8 40 20L46 16z"],["#b8813f","M41 22C29 12 18 9 9 14 20 17 30 22 42 32zM59 22C71 12 82 9 91 14 80 17 70 22 58 32z"],["#f6e6c4","M50 13C45 15 43 22 44 30L47 43 50 46 53 43 56 30C57 22 55 15 50 13z"],["#e79a1c","M47.5 14.5h5L50 20z"]] },
+  "茄子": { za:"茄子座", box:[60,80],
+    hoshi:[[36,4],[30,17],[16,30],[8,47],[13,64],[30,74],[47,64],[51,47],[44,30],[30,35]],
+    sen:[[0,1,2,3,4,5,6,7,8,1],[2,9,8]],
+    e:[["#4a2a7a","M24 22C10 30 4 48 12 62 20 78 44 78 50 60 55 44 46 30 36 22L38 18C34 15 33 9 37 3 30 5 28 10 27 15L22 18z"],["#2f7a45","M27 15 20 20 16 32 25 27 30 36 35 27 44 32 39 20 38 18C34 15 33 9 37 3 30 5 28 10 27 15z"],["#a98be0","M16 42c-4 8-2 15 3 20 0-7 0-13 1-20z"]] }
+};
+function okiba(s) {                         // 下絵の星を、見つけた位置・大きさ・傾きに置く（写真の左上が0、右下が1）
+  const { box, hoshi } = KATACHI[s.name], b = s.w / box[0], c = Math.cos(s.angle * Math.PI / 180), d = Math.sin(s.angle * Math.PI / 180);
+  return hoshi.map(([x, y]) => { const u = (x - box[0]/2) * b, v = (y - box[1]/2) * b; return [s.x + u*c - v*d, s.y + u*d + v*c]; });
+}
+function zu(s, ten, H) {                    // 星座1つ分の図（ten：星の位置、H：描く面の幅）
+  const { box, sen, e } = KATACHI[s.name], p = ten.map(([x, y]) => [x * H, y * H]), m = H / 100 * (.35 + s.w); // m：小さい星座は線も星も控えめに
+  return `<g class="e${s.name === "富士" ? " fuji" : ""}"><g transform="translate(${s.x*H} ${s.y*H}) rotate(${s.angle}) scale(${s.w*H/box[0]}) translate(${-box[0]/2} ${-box[1]/2})">${e.map(([c, d]) => `<path fill="${c}" d="${d}"/>`).join("")}</g></g>`
+    + sen.map(r => `<path class="line" pathLength="1" stroke-width="${.7*m}" d="M${r.map(i => p[i].join(" ")).join("L")}"/>`).join("")
+    + p.map(([x, y], i) => `<path class="kira" style="animation-delay:${i*55}ms" transform="translate(${x} ${y}) scale(${m})" d="M0-2.8.6-.6 2.8 0 .6.6 0 2.8-.6.6-2.8 0-.6-.6z"/>`).join("");
+}
+
+// ───── 2. 仮の結果。画像処理ができたら findShapes の中身を差し替える ─────
+const FUJI = { name:"富士", x:.42, y:.36, w:.66, angle:-4 }, TAKA = { name:"鷹", x:.78, y:.16, w:.3, angle:12 }, NASU = { name:"茄子", x:.72, y:.74, w:.24, angle:-18 };
+const KARI = { "富士":[FUJI], "富士・鷹":[FUJI,TAKA], "富士・茄子":[FUJI,NASU], "全部":[FUJI,TAKA,NASU], "無地":[] };
+let kari = "全部";
+async function findShapes(canvas) { return hoshi.length < 8 ? [] : KARI[kari]; }   // 明るい点がほとんど無ければ無地とみなす
+const KOTOBA = {                            // 見つかった組み合わせごとの一言
+  "富士":"あなたは富士山座です", "富士・鷹":"富士山座に、鷹座も出ています", "富士・茄子":"鷹座は飛ばしました。飛び級です",
+  "富士・鷹・茄子":"一富士二鷹三茄子、そろいました", "":"撮ったのは、巨大な富士山の一部でした\n大は108個。除夜の鐘と同じ数です"
+};
+
+// ───── 3. 音（録音は使わず、その場で作る） ─────
+let ac, de, mute = false;                   // de：音の出口。重なっても割れないように抑える
+function hirakuOto() {                      // スマホは指で触れるまで音を出せないので、押したときに呼ぶ
+  if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); de = ac.createDynamicsCompressor(); de.connect(ac.destination); }
+  ac.resume();
+}
+function oto(kata, freq, end, sec, vol, at = 0) { // freq から end へ下がる音
+  if (!ac || mute) return;
+  const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
+  o.type = kata; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(end, t + sec);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + sec);
+  o.connect(g).connect(de); o.start(t); o.stop(t + sec);
+}
+const don = (v = 1, h = 1) => {             // 太鼓（v：強さ、h：高さ）。低い響き＋スマホでも聞こえる中くらいの音＋ばちの当たる音
+  oto("sine", 170 * h, 52 * h, .45, v * .5); oto("triangle", 620 * h, 210 * h, .2, v * .5); oto("square", 1500, 600, .03, v * .1);
+};
+const suzu = () => [2100, 2730, 3380, 4120].forEach((f, i) => oto("sine", f, f * .98, .9, .07, i * .05));
+const kirakira = n => { for (let i = 0; i < n; i++) oto("sine", 1300 + i * 170, 1290 + i * 170, .35, .05, i * .055); }; // 星がつながる音
+const kane = () => [[131, 3.2], [262, 2.6], [393, 1.8], [541, 1.4], [702, 1], [934, .7]].forEach(([f, sec]) => oto("sine", f, f * .995, sec, .16)); // 除夜の鐘
+
+// ───── 4. 写真を夜空と初日の出に塗り替える（しわや影は残す） ─────
+let hoshi = [];                             // 写真の中で、まわりより明るい点。これが星になる
+const shiwa = document.createElement("canvas"); shiwa.width = shiwa.height = N; // 写真の明暗だけを抜き出したもの
+function yomu() {
+  const d = foto.getImageData(0, 0, N, N).data, l = new Float32Array(N * N), M = 64, b = new Float32Array(M * M);
+  let wa = 0, ni = 0;
+  for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {   // l：明るさ、b：10点四方ずつの平均
+    const v = l[i] = .3 * d[i*4] + .59 * d[i*4+1] + .11 * d[i*4+2];
+    wa += v; ni += v * v; b[(y / 10 | 0) * M + (x / 10 | 0)] += v / 100;
+  }
+  const ten = [];
+  for (let y = 2; y < M - 2; y++) for (let x = 2; x < M - 2; x++) {
+    let s = 0; for (let j = -2; j < 3; j++) for (let i = -2; i < 3; i++) s += b[(y+j)*M + x+i] / 25;
+    const t = b[y*M+x] - s; if (t <= 3) continue;
+    let omo = 0, mx = 0, my = 0;            // まわり3×3の明るさの重心を、星の位置にする
+    for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const o = Math.max(0, b[(y+j)*M + x+i] - s); omo += o; mx += o * i; my += o * j; }
+    ten.push({ x:(x + .5 + mx / omo) / M, y:(y + .5 + my / omo) / M, t });
+  }
+  hoshi = [];
+  for (const p of ten.sort((p, q) => q.t - p.t)) if (hoshi.length < 90 && hoshi.every(q => Math.hypot(p.x - q.x, p.y - q.y) > .045)) hoshi.push(p);
+  // 暗い写真も明るい写真も、同じくらいの濃淡（0〜1、真ん中が.5）にそろえてから塗る
+  const hei = wa / l.length, haba = Math.max(14, Math.sqrt(Math.max(0, ni / l.length - hei * hei)));
+  const g = $("yoru").getContext("2d"), h = shiwa.getContext("2d"), a = g.createImageData(N, N), c = h.createImageData(N, N), A = a.data, C = c.data;
+  for (let i = 0, j = 0; i < l.length; i++, j += 4) {
+    const z = (l[i] - hei) / haba, v = Math.min(1, Math.max(0, .5 + z * .17));
+    A[j] = 8 + 48 * v; A[j+1] = 12 + 62 * v; A[j+2] = 42 + 104 * v; C[j] = C[j+1] = C[j+2] = 255 * (.5 + z * .36); A[j+3] = C[j+3] = 255;
+  }
+  g.putImageData(a, 0, 0); h.putImageData(c, 0, 0);
+}
+function yoseru(ten) {                      // 下絵の星を、近くにある写真の明るい点へ寄せる。動かすのは隣の星までの4割以内なので、形は崩れない
+  return ten.map((p, i) => {
+    let kyori = .4 * Math.min(...ten.filter((_, j) => j !== i).map(q => Math.hypot(p[0] - q[0], p[1] - q[1]))), saki = p;
+    for (const q of hoshi) { const k = Math.hypot(p[0] - q.x, p[1] - q.y); if (k < kyori) { kyori = k; saki = [q.x, q.y]; } }
+    return saki;
+  });
+}
+function hareru(s, ten) {                   // 富士山座の線をそのまま稜線にして、初日の出の富士山を描く
+  const g = $("hare").getContext("2d"), r = s.angle * Math.PI / 180, c = Math.cos(r), d = Math.sin(r), W = s.w * N, [tx, ty] = ten[4];
+  const p = ten.map(([x, y]) => { const u = (x - tx) * N, v = (y - ty) * N; return [u*c + v*d, v*c - u*d]; }), ashi = (p[0][1] + p[8][1]) / 2; // 山頂を原点にして、傾きを戻した位置
+  const muki = () => g.setTransform(c, d, -d, c, tx * N, ty * N), sumi = () => g.setTransform(1, 0, 0, 1, 0, 0); // muki：山の傾きに合わせて描く、sumi：写真の左上から描く
+  const men = ps => { g.beginPath(); ps.forEach(([x, y]) => g.lineTo(x, y)); g.fill(); };
+  const nuri = (y0, y1, ...iro) => { const q = g.createLinearGradient(0, y0, 0, y1); iro.forEach((v, i) => q.addColorStop(i / (iro.length - 1), v)); return q; };
+  const zentai = (y, iro) => { g.fillStyle = iro; g.fillRect(-2 * N, y, 4 * N, 4 * N); };
+  muki();
+  zentai(-2 * N, nuri(Math.min(-ty * N, -.6 * W), ashi, "#a3191b", "#d8371f", "#f08a3c", "#ffd879"));              // 朝焼け
+  const hi = g.createRadialGradient(0, 0, 0, 0, 0, W * .75);
+  hi.addColorStop(0, "rgba(255,246,205,1)"); hi.addColorStop(.3, "rgba(255,226,140,.7)"); hi.addColorStop(1, "rgba(255,210,110,0)");
+  zentai(-2 * N, hi); g.fillStyle = "#fffbe6"; g.beginPath(); g.arc(0, -.03 * W, .17 * W, 0, 7); g.fill();          // 山頂の初日
+  g.fillStyle = nuri(0, ashi, "#141d4c", "#3a5ca8");                                                                 // 山
+  men([[p[0][0] - W, p[0][1] + .16 * W], ...p.slice(0, 9), [p[8][0] + W, p[8][1] + .16 * W], [p[8][0] + W, 3 * N], [p[0][0] - W, 3 * N]]);
+  const giza = (i, j) => [[.42, .035], [.58, -.035]].map(([k, h]) => [p[i][0] + (p[j][0] - p[i][0]) * k, p[i][1] + (p[j][1] - p[i][1]) * k + h * W]); // 星と星の間に足す小さなギザギザ
+  g.fillStyle = "#fff"; men([p[2], p[3], p[4], p[5], p[6], ...giza(6, 11), p[11], ...giza(11, 10), p[10], ...giza(10, 9), p[9], ...giza(9, 2)]);       // 雪
+  zentai(ashi - .13 * W, nuri(ashi - .13 * W, ashi + .05 * W, "rgba(255,233,184,0)", "#ffe9b8"));                    // 雲海
+  zentai(ashi + .05 * W, nuri(ashi + .05 * W, Math.max(ashi + .4 * W, (1 - ty) * N), "#ffe9b8", "#f4b95e"));
+  sumi(); g.globalCompositeOperation = "soft-light"; g.drawImage(shiwa, 0, 0); g.globalCompositeOperation = "source-over"; muki(); // 写真の明暗を重ねる。影は朱に、光は金になる
+  g.fillStyle = nuri(ashi - 40, ashi + 90, "#ffe392", "#e9a636"); g.beginPath();                                     // 金の雲
+  for (const [x, y, w] of [[-40, -30, 190], [-40, -4, 270], [-40, 22, 150], [500, 0, 200], [420, 26, 280], [530, 52, 170]]) g.roundRect(x - tx * N, ashi + y, w, 28, 14);
+  g.fill();
+  sumi();
+  for (let i = 0; i < 70; i++) {                                                                                      // 金箔
+    const h = 3 + i % 4 * 1.5; g.save(); g.translate(i * 379 % N, i * 233 % N); g.rotate(i); g.fillStyle = ["#ffe392", "#fff6d8", "#f3b64a"][i % 3]; g.fillRect(-h, -h, h * 2, h * 1.6); g.restore();
+  }
+  $("hare").style.setProperty("--x", tx * 100 - 50); $("hare").style.setProperty("--y", ty * 100 - 50);   // 夜明けは山頂から広がる
+}
+function heikin(canvas) {                   // 平均の色：小さく縮めてから平均する
+  const n = 16, c = document.createElement("canvas"), wa = [0, 0, 0]; c.width = c.height = n;
+  const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(canvas, 0, 0, n, n);
+  g.getImageData(0, 0, n, n).data.forEach((v, i) => { if (i % 4 < 3) wa[i % 4] += v / (n * n); });
+  return `rgb(${wa.map(Math.round)})`;
+}
+
+// ───── 5. 演出 ─────
+const hayai = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const matsu = ms => new Promise(r => setTimeout(r, hayai ? 0 : ms));
+let kai = 0;                                // 何回目の占いか。途中でやり直したら古い演出を止める
+const iu = t => { $("status").hidden = false; $("status").className = ""; $("status").textContent = t; };
+function yure(e) { e.classList.remove("shake"); void e.offsetWidth; e.classList.add("shake"); }
+function hanko(ji, shita) {                 // 「大」を1つ押す
+  $("dai").insertAdjacentHTML("beforeend", `<figure><span>${ji}</span>${shita ? `<figcaption>${shita}</figcaption>` : ""}</figure>`);
+  yure($("pic"));
+}
+function musubu(s, ten) {                   // 星をつないで星座にし、名前の札を出す
+  $("lines").insertAdjacentHTML("beforeend", zu(s, ten, 100)); kirakira(ten.length);
+  $("fuda").insertAdjacentHTML("beforeend", `<span style="--x:${s.x * 100 - 50};--y:${Math.max(...ten.map(p => p[1])) * 100 - 44}">${KATACHI[s.name].za}</span>`);
+}
+function maku() {                           // 金箔をまく
+  if (hayai) return;
+  $("kin").style.setProperty("--h", $("play").offsetHeight + "px");
+  $("kin").innerHTML = Array.from({ length: 44 }, () => `<i style="left:${Math.random() * 94 - 6}%;animation-delay:${Math.random() * 1.4}s;animation-duration:${2 + Math.random() * 1.4}s"></i>`).join("");
+}
+function katazuke() {                       // 前の結果を消して、占いの画面を出す
+  $("start").hidden = true; $("play").hidden = false; $("play").classList.remove("mugen"); $("pic").className = "pic";
+  $("lines").innerHTML = $("fuda").innerHTML = $("kin").innerHTML = $("dai").innerHTML = $("msg").textContent = "";
+  $("lines").setAttribute("viewBox", "0 0 100 100"); $("pic").style.aspectRatio = "1";
+  $("again").hidden = $("status").hidden = true;
+}
+const ue = () => { if ($("play").getBoundingClientRect().top < 0) $("play").scrollIntoView(); }; // 上が隠れていたら戻す
+async function uranau() {
+  const id = ++kai, owari = () => id !== kai;
+  katazuke(); iu("夜を待っています"); await matsu(60); if (owari()) return;   // 先に写真を画面に出してから、重い計算をする
+  yomu();
+  const sagasu = Promise.race([Promise.resolve().then(() => findShapes($("photo"))).catch(() => []), new Promise(r => setTimeout(r, 8000, []))]);
+  await matsu(500); if (owari()) return;                                // 撮った写真をひと目見せてから、夜にする
+  $("pic").classList.add("kure"); await matsu(900); if (owari()) return;
+  if (hoshi.length) {
+    iu("星が見えてきました");
+    $("lines").innerHTML = hoshi.map((p, i) => `<circle class="hoshi" cx="${p.x*100}" cy="${p.y*100}" r="${.3 + .5 * p.t / hoshi[0].t}" style="animation-delay:${i * 397 % 500}ms"/>`).join("");
+    await matsu(800); if (owari()) return;
+  }
+  const r = [].concat(await sagasu || []); if (owari()) return;
+  let found = Object.keys(KATACHI).map(n => r.find(s => s?.name === n && [s.x, s.y, s.w, s.angle].every(Number.isFinite) && s.w > 0)).filter(Boolean); // 富士・鷹・茄子の順に1つずつ
+  if (found[0]?.name !== "富士") found = [];
+  if (!found.length) { await hiku(owari); } else {
+    const basho = found.map(s => yoseru(okiba(s))); hareru(found[0], basho[0]);
+    $("status").hidden = true;
+    for (const [i, s] of found.entries()) {
+      musubu(s, basho[i]); await matsu(900); if (owari()) return;
+      hanko("大", KATACHI[s.name].za); don(); await matsu(450); if (owari()) return;
+    }
+    await matsu(200); if (owari()) return;
+    hanko("吉", ""); don(1, .8); suzu(); $("pic").classList.add("ake"); maku();   // 「吉」で夜が明ける
+  }
+  if (owari()) return;
+  $("msg").textContent = KOTOBA[found.map(s => s.name).join("・")]; $("again").hidden = false;
+  $("again").scrollIntoView({ block:"nearest", behavior: hayai ? "auto" : "smooth" }); // 小さい画面でも最後まで見せる
+}
+async function hiku(owari) {                // 無地：引いていくと、撮ったものは巨大な富士山の一部だった
+  if (!hoshi.length) { iu("星がひとつも見えません"); await matsu(1000); if (owari()) return; }
+  iu("近すぎました"); oto("triangle", 300, 120, .5, .4); await matsu(1000); if (owari()) return;
+  iu("引いてみます"); $("pic").style.aspectRatio = "4/3"; $("lines").setAttribute("viewBox", "0 0 400 300");
+  const sora = (name, x, y, w, angle) => { const s = { name, x, y, w, angle }; return zu(s, okiba(s), 400); };
+  const YAMA = "M-40 310C70 290 110 170 156 66l14-7 12 10 14-12 13 11 15-5C290 170 330 290 440 310z";
+  $("lines").innerHTML = `<defs><linearGradient id="sora" x2="0" y2="1"><stop stop-color="#111941"/><stop offset=".38" stop-color="#6b1c3a"/><stop offset=".68" stop-color="#d2391f"/><stop offset="1" stop-color="#ffcf63"/></linearGradient><clipPath id="yama"><path d="${YAMA}"/></clipPath></defs>
+    <g id="zoom"><rect width="400" height="300" fill="url(#sora)"/>
+    <g class="late" fill="#fff">${Array.from({ length: 46 }, (_, i) => `<circle cx="${i * 173 % 400}" cy="${i * 67 % 128}" r="${.7 + i % 3 * .5}"/>`).join("")}</g>
+    <path d="${YAMA}" fill="${heikin($("yoru"))}" stroke="#fff" stroke-width="3"/>
+    <path clip-path="url(#yama)" fill="#fff" d="M100 40H300V128L252 116 238 146 220 118 202 154 186 120 168 148 152 116 136 140 100 126z"/>
+    <image href="${$("yoru").toDataURL("image/jpeg", .85)}" x="186.5" y="225.8" width="27" height="20.4" preserveAspectRatio="xMidYMid slice"/>
+    <rect x="186.5" y="225.8" width="27" height="20.4" fill="none" stroke="#fff" stroke-width="1.5" class="late"/>
+    <g class="late">${sora("鷹", .17, .17, .27, -8)}${sora("茄子", .83, .19, .15, -14)}</g></g>`;
+  await matsu(60); $("zoom").classList.add("out"); await matsu(2300); if (owari()) return;
+  iu("さっきの写真"); $("status").className = "koko"; await matsu(600); if (owari()) return;
+  for (const k of Object.values(KATACHI)) { hanko("大", k.za); don(); await matsu(330); if (owari()) return; } // ここまでは、いつもの大大大…
+  iu("大が止まりません"); await matsu(750); if (owari()) return;
+  await tomaranai(owari);
+}
+const DAN = [30, 24, 19, 14, 10, 7, 4];     // 「大」の並び。上の段は小さく、下へ行くほど大きい。合わせて108個
+async function tomaranai(owari) {           // 無地の続き：画面いっぱいに「大」が迫り、静かになって、初日の出に「吉」
+  $("play").classList.add("mugen"); $("dai").innerHTML = ""; ue();
+  for (const [i, n] of DAN.entries()) {
+    $("dai").insertAdjacentHTML("beforeend", `<p style="--n:${n}"></p>`);
+    const dan = $("dai").lastElementChild, matome = Math.ceil(n / 7);   // 小さい段は何個かまとめて、大きい段は1つずつ
+    for (let k = 0; k < n; k += matome) {
+      dan.insertAdjacentHTML("beforeend", "<i></i>".repeat(Math.min(matome, n - k)));
+      if (!hayai) don(.3 + i * .12, 1.8 - i * .15);                     // だんだん強く、低く
+      if (n < 10) yure($("dai"));
+      await matsu([28, 30, 34, 40, 50, 80, 210][i]); if (owari()) return;
+    }
+  }
+  await matsu(200); if (owari()) return;
+  $("dai").insertAdjacentHTML("beforeend", "<b></b>"); await matsu(850); if (owari()) return;
+  $("dai").lastElementChild.className = "kichi"; yure($("play")); don(1, .7); suzu(); maku();
+  await matsu(900); if (owari()) return;
+  if (!hayai) kane();
+}
+
+// ───── 6. 写真を受け取る ─────
+function shashin(e) {
+  const f = e.target.files[0]; if (!f) return;
+  hirakuOto();
+  const im = new Image();
+  im.onload = () => {                       // 真ん中を正方形に切り取る
+    const n = Math.min(im.naturalWidth, im.naturalHeight);
+    foto.imageSmoothingQuality = "high"; foto.drawImage(im, (im.naturalWidth - n) / 2, (im.naturalHeight - n) / 2, n, n, 0, 0, N, N);
+    URL.revokeObjectURL(im.src); uranau();
+  };
+  im.onerror = () => { kai++; katazuke(); $("photo").width = N; $("msg").textContent = "この写真は開けませんでした。別の写真で試してください"; $("again").hidden = false; };
+  im.src = URL.createObjectURL(f); e.target.value = "";
+}
+
+// 見本の布団：でこぼこの地図を作り、左上から光を当てる。選んだ形のしわを先に入れておく
+function futon(found) {
+  const n = 320, h = new Float32Array(n * n), up = new Float32Array(n * n);
+  const ran = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5; return s - Math.floor(s); };
+  const nami = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u*u*(3-2*u), b = v*v*(3-2*v);
+    return (ran(i,j)*(1-a) + ran(i+1,j)*a)*(1-b) + (ran(i,j+1)*(1-a) + ran(i+1,j+1)*a)*b; };
+  for (const s of found) {
+    const ten = okiba(s);
+    for (const r of KATACHI[s.name].sen) for (let k = 1; k < r.length; k++) for (let i = 0; i <= 40; i++) {   // 星座の線の上に、しわを盛り上げる
+      const [ax, ay] = ten[r[k-1]], [bx, by] = ten[r[k]], px = (ax + (bx - ax) * i / 40) * n, py = (ay + (by - ay) * i / 40) * n;
+      for (let y = Math.max(0, py-14|0); y < Math.min(n, py+14); y++) for (let x = Math.max(0, px-14|0); x < Math.min(n, px+14); x++)
+        up[y*n+x] = Math.max(up[y*n+x], 13 * Math.exp(-((x-px)**2 + (y-py)**2) / 26));
+    }
+  }
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const a = nami(x/60 + 9, y/60), b = nami(x/60, y/60 + 5);
+    h[y*n+x] = 30 * Math.abs(nami(x/46 + a*2.6, y/46 + b*2.6) - .5) + 7 * nami(x/17 + b*3, y/17 + a*3) + up[y*n+x];
+  }
+  const im = foto.createImageData(n, n), d = im.data;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const dx = h[y*n + Math.min(n-1, x+1)] - h[y*n + Math.max(0, x-1)], dy = h[Math.min(n-1, y+1)*n + x] - h[Math.max(0, y-1)*n + x];
+    const l = Math.min(1, Math.max(0, .62 + (dx*.55 + dy*.75) * .2 / Math.hypot(1, dx*.2, dy*.2)));
+    const j = (y*n + x) * 4; d[j] = 92 + 155*l; d[j+1] = 108 + 141*l; d[j+2] = 150 + 102*l; d[j+3] = 255;
+  }
+  const small = document.createElement("canvas"); small.width = small.height = n; small.getContext("2d").putImageData(im, 0, 0);
+  foto.imageSmoothingQuality = "high"; foto.drawImage(small, 0, 0, N, N);
+}
+function kabe() {                           // 見本の壁
+  const q = foto.createLinearGradient(0, 0, N, N);
+  q.addColorStop(0, "#efe9dc"); q.addColorStop(1, "#ddd6c6"); foto.fillStyle = q; foto.fillRect(0, 0, N, N);
+}
+function mihon() { hirakuOto(); KARI[kari].length ? futon(KARI[kari]) : kabe(); uranau(); }
+
+// ───── 7. ボタン ─────
+const sw = () => $("sw").innerHTML = Object.keys(KARI).map(k => `<button aria-pressed="${k === kari}" data-k="${k}">${k}</button>`).join("");
+sw();
+$("sw").addEventListener("click", e => { const k = e.target.dataset.k; if (!k) return; kari = k; sw(); $("sw").querySelector(`[data-k="${k}"]`).focus({preventScroll:true}); mihon(); ue(); });
+for (const id of ["cam", "album"]) { $(id).addEventListener("click", hirakuOto); $(id).addEventListener("change", shashin); }
+$("sample").addEventListener("click", mihon);
+$("again").addEventListener("click", () => { kai++; $("play").hidden = true; $("start").hidden = false; });
+$("mute").addEventListener("click", () => { mute = !mute; $("mute").textContent = mute ? "音を出す" : "音を消す"; $("mute").setAttribute("aria-pressed", mute); });
+}
+</script>
+</body>
+</html>
