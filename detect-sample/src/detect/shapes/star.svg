@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- 下のくぼみから時計回りに一周する、1本の線 -->
+  <path
+    d="M 50 74.1 L 20.6 95.5 L 31.8 60.9 L 2.4 39.5 L 38.8 39.5 L 50 5 L 61.2 39.5 L 97.6 39.5 L 68.2 60.9 L 79.4 95.5 Z"
+    fill="none"
+    stroke="black"
+    stroke-width="2"
+    stroke-linejoin="round"
+  />
+</svg>
