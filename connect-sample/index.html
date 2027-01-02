@@ -444,7 +444,13 @@ sw();
 $("sw").addEventListener("click", e => { const k = e.target.dataset.k; if (!k) return; kari = k; sw(); $("sw").querySelector(`[data-k="${k}"]`).focus({preventScroll:true}); mihon(); ue(); });
 for (const id of ["cam", "album"]) { $(id).addEventListener("click", hirakuOto); $(id).addEventListener("change", shashin); }
 $("sample").addEventListener("click", mihon);
-$("again").addEventListener("click", () => { kai++; $("play").hidden = true; $("start").hidden = false; });
+$("again").addEventListener("click", () => {
+  kai++;
+  $("photo").width = N;
+  $("kekka").textContent = "まだ占っていません";
+  $("play").hidden = true;
+  $("start").hidden = false;
+});
 $("mute").addEventListener("click", () => { mute = !mute; $("mute").textContent = mute ? "音を出す" : "音を消す"; $("mute").setAttribute("aria-pressed", mute); });
 }
 </script>
